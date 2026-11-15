@@ -393,13 +393,16 @@ public class EcostabilizerEvents {
         switch (stage) {
             case 5:
                 grantAdvancement(player, "ecostabilizer/biosphere_stage_completed");
-                grantAdvancement(player, "ecostabilizer/" + ecosystem.getFriendlyName() + "_ecosystem_restored");
+                grantAdvancement(player, "ecostabilizer/" + ecosystem.getFriendlyName() + "_ecosystem_biosphere");
             case 4:
                 grantAdvancement(player, "ecostabilizer/habitation_stage_completed");
+                grantAdvancement(player, "ecostabilizer/" + ecosystem.getFriendlyName() + "_ecosystem_habitation");
             case 3:
                 grantAdvancement(player, "ecostabilizer/biomass_stage_completed");
+                grantAdvancement(player, "ecostabilizer/" + ecosystem.getFriendlyName() + "_ecosystem_biomass");
             case 2:
                 grantAdvancement(player, "ecostabilizer/groundwork_stage_completed");
+                grantAdvancement(player, "ecostabilizer/" + ecosystem.getFriendlyName() + "_ecosystem_groundwork");
         }
     }
 
