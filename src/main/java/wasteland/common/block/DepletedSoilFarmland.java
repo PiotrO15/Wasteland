@@ -1,5 +1,6 @@
 package wasteland.common.block;
 
+import com.agricraft.agricraft.common.block.CropBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraftforge.common.IPlantable;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -69,10 +71,10 @@ public class DepletedSoilFarmland extends FarmBlock {
         p_153230_.causeFallDamage(p_153231_, 1.0F, p_153230_.damageSources().fall());
     }
 
-    private static boolean shouldMaintainFarmland(BlockGetter p_279219_, BlockPos p_279209_) {
-        BlockState plant = p_279219_.getBlockState(p_279209_.above());
-        BlockState state = p_279219_.getBlockState(p_279209_);
-        return plant.getBlock() instanceof net.minecraftforge.common.IPlantable && state.canSustainPlant(p_279219_, p_279209_, Direction.UP, (net.minecraftforge.common.IPlantable)plant.getBlock());
+    private static boolean shouldMaintainFarmland(BlockGetter getter, BlockPos pos) {
+        BlockState plant = getter.getBlockState(pos.above());
+        BlockState state = getter.getBlockState(pos);
+        return (plant.getBlock() instanceof IPlantable && state.canSustainPlant(getter, pos, Direction.UP, (IPlantable)plant.getBlock())) || plant.getBlock() instanceof CropBlock;
     }
 
     public static void turnToDepletedSoil(@Nullable Entity p_270981_, BlockState p_270402_, Level p_270568_, BlockPos p_270551_) {

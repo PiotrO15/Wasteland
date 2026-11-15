@@ -4,6 +4,7 @@
   "package": "wasteland.compat.mixins",
   "mixins": [
     "AgriCraftComplexitiesPatch",
+    "AgriCraftFarmBlockMixin",
     "AgriCraftFarmerBeeCompat",
     "AgriCraftFertilityPatch",
     "AgriCraftGrowthConditionMixin",
