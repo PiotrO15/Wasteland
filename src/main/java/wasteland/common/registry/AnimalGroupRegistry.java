@@ -21,13 +21,4 @@ public class AnimalGroupRegistry {
     public static boolean matches(TagKey<EntityType<?>> tag, Entity entity) {
         return entity.getType().is(tag);
     }
-
-//    public static Item[] asItems(TagKey<EntityType<?>> tag, RegistryAccess registryAccess) {
-//        Item[] items = new Item[0];
-//        var blocks = registryAccess.lookupOrThrow(Registries.ENTITY_TYPE).get(tag);
-//        if (blocks.isPresent()) {
-//            items = blocks.get().stream().map(block -> block.get().asItem()).toArray(Item[]::new);
-//        }
-//        return items;
-//    }
 }

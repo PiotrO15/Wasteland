@@ -396,6 +396,8 @@ public class ChunkEventSystem {
 
         animalSpawners.addAll(ecosystem.getAnimalSpawners(stage));
 
+        animalSpawners.removeIf(s -> !s.isValid() || !s.isRegistered());
+
         cachedAnimalSpawners.put(blockPos, animalSpawners);
     }
 

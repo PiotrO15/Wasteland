@@ -14,7 +14,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.biome.Biome;
@@ -349,26 +348,20 @@ public class EcostabilizerEvents {
 
     public static void spawnFromCachedList(ServerLevel level, BlockPos machinePos) {
         List<AnimalSpawner> animalSpawners = ChunkEventSystem.getInstance().getCachedAnimalSpawners(machinePos);
-        if (animalSpawners.isEmpty()) {
-            return;
-        }
+        if (animalSpawners.isEmpty()) return;
+
+        List<AnimalSpawner> available = animalSpawners.stream()
+                .filter(s -> ChunkEventSystem.getInstance().getAnimalCount(machinePos, s.animalGroup()) < s.cap()).toList();
+        if (available.isEmpty()) return;
 
         RandomSource random = level.getRandom();
         BlockPos pos = ChunkEventSystem.getRandomPos(machinePos, random);
-
-        MobCategory category = MobCategory.CREATURE;
-        NaturalSpawner.SpawnState spawnState = level.getChunkSource().getLastSpawnState();
-        if (spawnState == null || !spawnState.canSpawnForCategory(category, new ChunkPos(pos))) {
-            return;
-        }
-
         BlockPos trySpawnPos = atSurface(level, pos);
 
-        AnimalSpawner spawner = animalSpawners.get(random.nextInt(animalSpawners.size()));
+        AnimalSpawner spawner = available.get(random.nextInt(available.size()));
         EntityType<?> type = level.registryAccess().lookupOrThrow(Registries.ENTITY_TYPE).get(spawner.entityType()).orElseThrow().get();
 
-        if (!NaturalSpawner.isSpawnPositionOk(
-                SpawnPlacements.getPlacementType(type), level, trySpawnPos, type)) {
+        if (!NaturalSpawner.isSpawnPositionOk(SpawnPlacements.getPlacementType(type), level, trySpawnPos, type)) {
             return;
         }
 
