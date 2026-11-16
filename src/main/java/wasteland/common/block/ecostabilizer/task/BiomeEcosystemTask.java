@@ -10,6 +10,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.chunk.ChunkEventSystem;
+import wasteland.config.CommonConfig;
 
 import java.util.List;
 import java.util.Set;
@@ -64,7 +65,11 @@ public record BiomeEcosystemTask(int goal, BiomeType biomeType, boolean optional
 
     @Override
     public String[] getTooltip() {
-        return new String[] {"Restore an area of at least " + getGoal() + " blocks² to " + biomeType.name().toLowerCase() + " stage"};
+        if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+            return new String[] {"Use essence to restore a sizeable area to " + biomeType.name().toLowerCase() + " stage"};
+        } else {
+            return new String[] {"Use essence to restore an area of at least " + getGoal() + " blocks² to " + biomeType.name().toLowerCase() + " stage"};
+        }
     }
 
     public enum BiomeType {

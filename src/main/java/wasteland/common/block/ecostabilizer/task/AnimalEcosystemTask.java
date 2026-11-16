@@ -13,6 +13,7 @@ import net.minecraft.world.entity.EntityType;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.chunk.ChunkEventSystem;
 import wasteland.common.registry.AnimalGroupRegistry;
+import wasteland.config.CommonConfig;
 
 import java.util.List;
 
@@ -69,6 +70,14 @@ public record AnimalEcosystemTask(int goal, TagKey<EntityType<?>> animalGroup, b
 
     @Override
     public String[] getTooltip() {
-        return new String[] {"Have at least " + getGoal() + " animals of given types"};
+        if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+            return new String[]{
+                    "Sustain a healthy population of these animals"
+            };
+        } else {
+            return new String[]{
+                    "Sustain a population of at least " + getGoal() + " of these animals"
+            };
+        }
     }
 }

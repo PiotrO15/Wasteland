@@ -13,6 +13,9 @@ import wasteland.common.block.ecostabilizer.task.BiomeEcosystemTask;
 import wasteland.common.block.ecostabilizer.task.BlockEcosystemTask;
 import wasteland.common.block.ecostabilizer.task.EcosystemTask;
 import wasteland.common.item.ModItems;
+import wasteland.config.CommonConfig;
+
+import java.util.List;
 
 public class EcosystemTaskEmiRecipe extends BasicEmiRecipe {
     private final EcosystemTask task;
@@ -28,21 +31,48 @@ public class EcosystemTaskEmiRecipe extends BasicEmiRecipe {
     public void addWidgets(WidgetHolder widgets) {
         if (task instanceof BlockEcosystemTask blockTask) {
             widgets.addSlot(EmiIngredient.of(blockTask.getTag()), 66, 9);
-            widgets.addText(Component.literal("Place " + task.getGoal() + " of these blocks"), 75, 36, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
+            Component text;
+            if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+                text = Component.literal("Have enough of these blocks");
+            } else {
+                text = Component.literal("Have " + task.getGoal() + " of these blocks");
+            }
+            widgets.addText(text, 75, 36, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
         }
 
         if (task instanceof BiomeEcosystemTask biomeTask) {
             this.inputs.add(EmiIngredient.of(Ingredient.of(biomeTask.biomeType().equals(BiomeEcosystemTask.BiomeType.RECOVERING) ? ModItems.WEAK_ESSENCE.get() : ModItems.VERDANT_ESSENCE.get())));
             widgets.addSlot(getInputs().get(0), 66, 0);
-            widgets.addText(Component.literal("Use essence in Ecostabilizer"), 75, 22, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
-            widgets.addText(Component.literal("to restore a total of at least"), 75, 32, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
-            widgets.addText(Component.literal(task.getGoal() + " blocks²"), 75, 42, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
+            List<Component> text;
+            if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+                text = List.of(
+                        Component.literal("Use essence in Ecostabilizer"),
+                        Component.literal("to restore a sizeable area to"),
+                        Component.literal(biomeTask.biomeType().name().toLowerCase() + " stage")
+                );
+            }
+            else {
+                text = List.of(
+                        Component.literal("Use essence in Ecostabilizer"),
+                        Component.literal("to restore a total of at least"),
+                        Component.literal(task.getGoal() + " blocks²")
+                );
+            }
+            widgets.addText(text.get(0), 75, 22, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
+            widgets.addText(text.get(1), 75, 32, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
+            widgets.addText(text.get(2), 75, 42, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
         }
 
         if (task instanceof AnimalEcosystemTask animalTask) {
             widgets.addTexture(new ResourceLocation("wasteland:textures/gui/entity_slot.png"), 58, 0, 34, 34, 0, 0);
             widgets.add(new EntityWidget(animalTask, 59, 1, 32, 32));
-            widgets.addText(Component.literal("Have " + task.getGoal() + " of these animals"), 75, 40, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
+            Component text;
+            if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+                text = Component.literal("Have enough of these animals");
+            } else {
+                text = Component.literal("Have " + task.getGoal() + " of these animals");
+            }
+            widgets.addText(text, 75, 40, 0x333333, false).horizontalAlign(TextWidget.Alignment.CENTER);
         }
     }
 }

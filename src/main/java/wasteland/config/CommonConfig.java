@@ -10,10 +10,12 @@ public class CommonConfig {
 
     public final ForgeConfigSpec.IntValue chunkVersion;
     public final ForgeConfigSpec.ConfigValue<String> overworldDimension;
+    public final ForgeConfigSpec.BooleanValue taskProgressPercentage;
 
     private CommonConfig(ForgeConfigSpec.Builder builder) {
-        this.chunkVersion = builder.defineInRange("chunk_data_version", 1, 1, Integer.MAX_VALUE);
-        this.overworldDimension = builder.define("overworld_id", "minecraft:overworld", CommonConfig::validateDimension);
+        this.chunkVersion = builder.comment("Used to refresh chunk block caches after modpack updates.").defineInRange("chunk_data_version", 1, 1, Integer.MAX_VALUE);
+        this.overworldDimension = builder.comment("Overworld dimension identifier. Do not change unless your server has overworld in a different dimension.").define("overworld_id", "minecraft:overworld", CommonConfig::validateDimension);
+        this.taskProgressPercentage = builder.comment("If true, the progress of ecosystem tasks will be displayed as a percentage instead of the exact costs.").define("task_progress_percentage", true);
     }
 
     static {

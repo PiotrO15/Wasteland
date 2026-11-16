@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.registry.BlockGroupRegistry;
 import wasteland.common.chunk.ChunkEventSystem;
+import wasteland.config.CommonConfig;
 
 import java.util.List;
 
@@ -65,7 +66,15 @@ public record BlockEcosystemTask(int goal, TagKey<Block> blockGroup, boolean opt
 
     @Override
     public String[] getTooltip() {
-        return new String[] {"Place at least " + getGoal() + " blocks of given types"};
+        if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
+            return new String[]{
+                    "Ensure enough of these blocks to restore the natural balance"
+            };
+        } else {
+            return new String[]{
+                    "Ensure at least " + getGoal() + " blocks of these types in the area"
+            };
+        }
     }
 
     public TagKey<Block> getTag() {

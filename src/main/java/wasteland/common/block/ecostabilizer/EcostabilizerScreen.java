@@ -26,7 +26,9 @@ import wasteland.common.block.ecostabilizer.task.EcosystemTask;
 import wasteland.common.chunk.EcostabilizerEvents;
 import wasteland.common.registry.ModRegistries;
 import wasteland.compat.ModEmiPlugin;
+import wasteland.config.CommonConfig;
 
+import java.text.DecimalFormat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -168,11 +170,13 @@ public class EcostabilizerScreen {
         else
             taskGroup.addWidget(new ImageWidget(3, 3, 16, 16, task.getIcon(registryAccess)));
 
-        TextTextureWidget progressText = new TextTextureWidget(23, 5, 125, 10,
-                task.getProgressValue(pos) + "/" + task.getGoal());
+        TextTextureWidget progressText = new TextTextureWidget(23, 5, 125, 10);
         progressText.getTextTexture()
                 .setDropShadow(false)
                 .setColor(0x333333);
+        progressText.setText(() -> CommonConfig.INSTANCE.taskProgressPercentage.get() ?
+                Component.literal(new DecimalFormat("0.##").format(((double) task.getProgressValue(pos) / task.getGoal()) * 100) + "%%") :
+                Component.literal(task.getProgressValue(pos) + "/" + task.getGoal()));
         taskGroup.addWidget(progressText);
 
         ResourceLocation taskId = registryAccess.registryOrThrow(ModRegistries.ECOSYSTEM_TASK).getKey(task);
