@@ -32,6 +32,8 @@ public class ModTags {
         public static final TagKey<Block> WARM_SAPLINGS = tag("warm_saplings");
         public static final TagKey<Block> TROPICAL_SAPLINGS = tag("tropical_saplings");
         public static final TagKey<Block> MARINE_SAPLINGS = tag("marine_saplings");
+
+        public static final TagKey<Block> RUINED_SOIL = tag("ruined_soil");
     }
 
     private static TagKey<Block> tag(String name) {
