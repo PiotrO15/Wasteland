@@ -20,6 +20,7 @@
     "FallingTreeDeadLogCompat",
     "ImmersiveEngineeringFluidPipePatch",
     "LevelChunkMixin",
+    "ProductiveBeesHoarderBeeMixin",
     "ProductiveBeesSussyBeePatch"
   ],
   "client": [
