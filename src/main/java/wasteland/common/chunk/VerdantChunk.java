@@ -21,9 +21,26 @@ import java.util.*;
 public class VerdantChunk implements INBTSerializable<CompoundTag> {
     public static final int SUBCHUNK_SIZE = 4;
 
+    public enum MaskType {
+        SOIL_FERTILIZER("soil_fertilizer"),
+        MUD_FERTILIZER("mud_fertilizer"),
+        COARSE_FERTILIZER("coarse_fertilizer");
+
+        private final String nbtKey;
+
+        MaskType(String nbtKey) {
+            this.nbtKey = nbtKey;
+        }
+
+        public String getNbtKey() {
+            return nbtKey;
+        }
+    }
+
     private final LevelChunk chunk;
 
     private final Map<Integer, Map<TagKey<Block>, Integer>> data = new HashMap<>();
+    private final EnumMap<MaskType, Integer> masks = new EnumMap<>(MaskType.class);
 
     private int scannedHash = 0;
 
@@ -87,6 +104,40 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
         return total;
     }
 
+    public boolean hasMask(BlockPos pos, MaskType type) {
+        int mask = masks.getOrDefault(type, 0);
+        return (mask & (1 << subchunkIndex(pos))) != 0;
+    }
+
+    public void setMask(BlockPos pos, MaskType type) {
+        if (chunk.getLevel().isClientSide())
+            return;
+
+        int bit = 1 << subchunkIndex(pos);
+        int prev = masks.getOrDefault(type, 0);
+        if ((prev & bit) == 0) {
+            masks.put(type, prev | bit);
+            chunk.setUnsaved(true);
+        }
+    }
+
+    public void clearMask(BlockPos pos, MaskType type) {
+        if (chunk.getLevel().isClientSide())
+            return;
+
+        int bit = 1 << subchunkIndex(pos);
+        int prev = masks.getOrDefault(type, 0);
+        if ((prev & bit) != 0) {
+            int next = prev & ~bit;
+            if (next == 0) {
+                masks.remove(type);
+            } else {
+                masks.put(type, next);
+            }
+            chunk.setUnsaved(true);
+        }
+    }
+
     @Override
     public CompoundTag serializeNBT() {
         CompoundTag root = new CompoundTag();
@@ -105,12 +156,24 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
         }
 
         root.put("subchunks", subchunkList);
+
+        CompoundTag masksTag = new CompoundTag();
+        for (Map.Entry<MaskType, Integer> entry : masks.entrySet()) {
+            if (entry.getValue() != 0) {
+                masksTag.putInt(entry.getKey().getNbtKey(), entry.getValue());
+            }
+        }
+        if (!masksTag.isEmpty()) {
+            root.put("masks", masksTag);
+        }
+
         return root;
     }
 
     @Override
     public void deserializeNBT(CompoundTag nbt) {
         data.clear();
+        masks.clear();
         scannedHash = nbt.getInt("scannedHash");
 
         ListTag subchunkList = nbt.getList("subchunks", Tag.TAG_COMPOUND);
@@ -128,6 +191,16 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
             }
 
             if (!groups.isEmpty()) data.put(idx, groups);
+        }
+
+        if (nbt.contains("masks", Tag.TAG_COMPOUND)) {
+            CompoundTag masksTag = nbt.getCompound("masks");
+            for (MaskType type : MaskType.values()) {
+                int mask = masksTag.getInt(type.getNbtKey());
+                if (mask != 0) {
+                    masks.put(type, mask);
+                }
+            }
         }
     }
 
