@@ -9,6 +9,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraftforge.common.capabilities.AutoRegisterCapability;
 import net.minecraftforge.common.util.INBTSerializable;
 import wasteland.Wasteland;
@@ -49,8 +50,12 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
     }
 
     private int subchunkIndex(BlockPos pos) {
-        int sx = (pos.getX() & 15) / SUBCHUNK_SIZE;
-        int sz = (pos.getZ() & 15) / SUBCHUNK_SIZE;
+        return subchunkIndex(pos.getX(), pos.getZ());
+    }
+
+    private int subchunkIndex(int x, int z) {
+        int sx = (x & 15) / SUBCHUNK_SIZE;
+        int sz = (z & 15) / SUBCHUNK_SIZE;
         return sz * SUBCHUNK_SIZE + sx;
     }
 
@@ -216,8 +221,8 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
         return scannedHash;
     }
 
-    private void addSilent(BlockPos pos, TagKey<Block> group) {
-        data.computeIfAbsent(subchunkIndex(pos), k -> new HashMap<>())
+    private void addSilent(int subchunkIdx, TagKey<Block> group) {
+        data.computeIfAbsent(subchunkIdx, k -> new HashMap<>())
                 .merge(group, 1, Integer::sum);
     }
 
@@ -227,22 +232,21 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
 
         data.clear();
 
-        int minY = chunk.getMinBuildHeight();
-        int maxY = chunk.getMaxBuildHeight();
-        int baseX = chunk.getPos().getMinBlockX();
-        int baseZ = chunk.getPos().getMinBlockZ();
+        for (LevelChunkSection section : chunk.getSections()) {
+            if (section == null || section.hasOnlyAir()) continue;
+            if (!section.maybeHas(BlockGroupRegistry::matchesAny)) continue;
 
-        BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        BlockState state = section.getBlockState(x, y, z);
+                        if (state.isAir()) continue;
 
-        for (int y = minY; y < maxY; y++) {
-            for (int x = 0; x < 16; x++) {
-                for (int z = 0; z < 16; z++) {
-                    mutable.set(baseX + x, y, baseZ + z);
-                    BlockState state = chunk.getBlockState(mutable);
-
-                    for (TagKey<Block> group : BlockGroupRegistry.values()) {
-                        if (BlockGroupRegistry.matches(group, state)) {
-                            addSilent(mutable, group);
+                        int subchunkIdx = subchunkIndex(x, z);
+                        for (TagKey<Block> group : BlockGroupRegistry.values()) {
+                            if (BlockGroupRegistry.matches(group, state)) {
+                                addSilent(subchunkIdx, group);
+                            }
                         }
                     }
                 }

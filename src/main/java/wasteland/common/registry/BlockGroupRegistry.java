@@ -25,6 +25,14 @@ public class BlockGroupRegistry {
         return state.is(tag);
     }
 
+    public static boolean matchesAny(BlockState state) {
+        if (state.isAir()) return false;
+        for (TagKey<Block> tag : blockGroups) {
+            if (state.is(tag)) return true;
+        }
+        return false;
+    }
+
     public static Item[] asItems(TagKey<Block> tag, RegistryAccess registryAccess) {
         Item[] items = new Item[0];
         var blocks = registryAccess.lookupOrThrow(Registries.BLOCK).get(tag);
