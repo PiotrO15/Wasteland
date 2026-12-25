@@ -4,6 +4,7 @@ import com.lowdragmc.mbd2.common.machine.MBDMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
@@ -13,6 +14,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.util.TriPredicate;
+import org.jetbrains.annotations.Nullable;
 import wasteland.Wasteland;
 import wasteland.common.block.ecostabilizer.AnimalEvents;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
@@ -20,16 +22,25 @@ import wasteland.common.block.ecostabilizer.Ecosystem;
 import wasteland.common.block.ecostabilizer.EcosystemDefinition;
 import wasteland.common.block.ecostabilizer.task.BiomeEcosystemTask;
 import wasteland.common.block.ecostabilizer.task.EcosystemTask;
+import wasteland.common.item.FertilizerItem;
 import wasteland.common.packet.SyncRadiusMapPacket;
 import wasteland.common.registry.AnimalGroupRegistry;
 import wasteland.common.registry.BlockGroupRegistry;
 
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public class ChunkEventSystem {
     private static final Map<Integer, List<int[]>> SPIRAL_CACHE = new HashMap<>();
     private static final int SAMPLE_AREA = 16;
+    private static final int MASK_EXHAUSTED_COOLDOWN_TICKS = 100;
+
+    private static final class SpiralMaskState {
+        int index;
+        int radius;
+        long nextRetryTick;
+    }
 
     private final Map<BlockPos, Map<TagKey<Block>, Integer>> blockData =  new HashMap<>();
     private final Map<BlockPos, EnumMap<BiomeEcosystemTask.BiomeType, Integer>> biomeData = new HashMap<>();
@@ -37,6 +48,7 @@ public class ChunkEventSystem {
     private final Map<BlockPos, Integer> machineRadius = new HashMap<>();
     private final Map<BlockPos, Map<TagKey<EntityType<?>>, Integer>> animalData = new HashMap<>();
     private final Map<BlockPos, List<AnimalSpawner>> cachedAnimalSpawners = new HashMap<>();
+    private final Map<BlockPos, EnumMap<VerdantChunk.MaskType, SpiralMaskState>> maskSpiralProgress = new HashMap<>();
 
     private static ChunkEventSystem instance;
 
@@ -149,7 +161,10 @@ public class ChunkEventSystem {
 
     public void registerListener(MBDMachine stabilizer, int radius) {
         machineData.put(stabilizer.getPos(), stabilizer);
-        machineRadius.put(stabilizer.getPos(), radius);
+        Integer previousRadius = machineRadius.put(stabilizer.getPos(), radius);
+        if (previousRadius == null || previousRadius != radius) {
+            maskSpiralProgress.remove(stabilizer.getPos());
+        }
 
         SyncRadiusMapPacket.syncToAll();
     }
@@ -159,6 +174,7 @@ public class ChunkEventSystem {
         machineData.remove(entity);
         biomeData.remove(entity);
         machineRadius.remove(entity);
+        maskSpiralProgress.remove(entity);
 
         SyncRadiusMapPacket.syncToAll();
     }
@@ -354,6 +370,67 @@ public class ChunkEventSystem {
 
         final int exhausted = index;
         EcostabilizerEvents.setCustomData(machine, compoundTag -> compoundTag.putInt(name, exhausted));
+        return null;
+    }
+
+    public boolean hasNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator) {
+        return findNextMaskPos(machine, maskType, validator, false) != null;
+    }
+
+    public @Nullable BlockPos getNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator) {
+        return findNextMaskPos(machine, maskType, validator, true);
+    }
+
+    public boolean hasNextFertilizerPos(MBDMachine machine, FertilizerItem.FertilizerType type) {
+        return hasNextMaskPos(machine, type.maskType, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
+    }
+
+    public @Nullable BlockPos getNextFertilizerPos(MBDMachine machine, FertilizerItem.FertilizerType type) {
+        return getNextMaskPos(machine, type.maskType, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
+    }
+
+    private @Nullable BlockPos findNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator, boolean advance) {
+        if (!(machine.getLevel() instanceof ServerLevel serverLevel)) return null;
+
+        BlockPos machinePos = machine.getPos();
+        int radius = EcostabilizerEvents.getRadius(machine);
+        List<int[]> offsets = spiralOffsets(asQuart(radius));
+        if (offsets.isEmpty()) return null;
+
+        EnumMap<VerdantChunk.MaskType, SpiralMaskState> byMask =
+                maskSpiralProgress.computeIfAbsent(machinePos, k -> new EnumMap<>(VerdantChunk.MaskType.class));
+        SpiralMaskState state = byMask.computeIfAbsent(maskType, k -> new SpiralMaskState());
+
+        if (state.radius != radius) {
+            state.radius = radius;
+            state.index = 0;
+            state.nextRetryTick = 0;
+        }
+
+        long gameTime = serverLevel.getGameTime();
+        if (!advance && gameTime < state.nextRetryTick) {
+            return null;
+        }
+
+        int startIndex = Math.min(Math.max(state.index, 0), offsets.size() - 1);
+        BlockPos origin = quantize(machinePos);
+
+        for (int step = 0; step < offsets.size(); step++) {
+            int idx = (startIndex + step) % offsets.size();
+            int[] off = offsets.get(idx);
+            BlockPos candidate = new BlockPos(origin.getX() + off[0] * 4, origin.getY(), origin.getZ() + off[1] * 4);
+
+            if (!serverLevel.isLoaded(candidate)) continue;
+            if (VerdantChunk.getChunk(candidate, serverLevel).hasMask(candidate, maskType)) continue;
+            if (!validator.test(serverLevel, candidate)) continue;
+
+            state.index = advance ? (idx + 1) % offsets.size() : idx;
+            state.nextRetryTick = 0;
+            return candidate;
+        }
+
+        state.index = 0;
+        state.nextRetryTick = gameTime + MASK_EXHAUSTED_COOLDOWN_TICKS;
         return null;
     }
 

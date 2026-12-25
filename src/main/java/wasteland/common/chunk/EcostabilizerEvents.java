@@ -1,5 +1,8 @@
 package wasteland.common.chunk;
 
+import com.lowdragmc.mbd2.api.recipe.MBDRecipe;
+import com.lowdragmc.mbd2.api.recipe.content.Content;
+import com.lowdragmc.mbd2.common.capability.recipe.ItemRecipeCapability;
 import com.lowdragmc.mbd2.common.machine.MBDMachine;
 import com.lowdragmc.mbd2.common.machine.definition.config.event.*;
 import net.minecraft.advancements.Advancement;
@@ -14,6 +17,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.NaturalSpawner;
 import net.minecraft.world.level.biome.Biome;
@@ -29,12 +34,14 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.common.util.TriPredicate;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import org.jetbrains.annotations.Nullable;
 import wasteland.Wasteland;
 import wasteland.client.EcostabilizerRadiusMapCache;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.block.ecostabilizer.Ecosystem;
 import wasteland.common.block.ecostabilizer.EcosystemDefinition;
 import wasteland.common.block.ecostabilizer.task.EcosystemTask;
+import wasteland.common.item.FertilizerItem;
 import wasteland.common.packet.SyncRadiusMapPacket;
 import wasteland.common.registry.ModRegistries;
 
@@ -132,16 +139,23 @@ public class EcostabilizerEvents {
 
         int stage = getStage(event.getMachine());
         BlockPos machinePos = event.getMachine().getPos();
+        int radius = getRadius(event.getMachine());
 
         switch (event.getRecipe().getId().toString()) {
             case "wasteland:weak_essence":
-                if (stage < 2 || !ChunkEventSystem.hasNextSpiralPos(machinePos, "recovering_essence_progress", getRadius(event.getMachine()), weakEssencePredicate))
+                if (stage < 2 || !ChunkEventSystem.hasNextSpiralPos(machinePos, "recovering_essence_progress", radius, weakEssencePredicate))
                     event.setCanceled(true);
-                break;
+                return;
             case "wasteland:verdant_essence":
-                if (stage < 4 || !ChunkEventSystem.hasNextSpiralPos(machinePos, "verdant_essence_progress", getRadius(event.getMachine()), verdantEssencePredicate))
+                if (stage < 4 || !ChunkEventSystem.hasNextSpiralPos(machinePos, "verdant_essence_progress", radius, verdantEssencePredicate))
                     event.setCanceled(true);
-                break;
+                return;
+        }
+
+        FertilizerItem.FertilizerType fertilizerType = getFertilizerType(event.getRecipe());
+        if (fertilizerType != null) {
+            if (!ChunkEventSystem.getInstance().hasNextFertilizerPos(event.getMachine(), fertilizerType))
+                event.setCanceled(true);
         }
     }
 
@@ -150,14 +164,39 @@ public class EcostabilizerEvents {
         if (event.getMachine().getLevel().isClientSide()) return;
         if (!event.getMachine().getDefinition().id().equals(improvedMachineId)) return;
 
+        ServerLevel level = (ServerLevel) event.getMachine().getLevel();
+        BlockPos machinePos = event.getMachine().getPos();
+        int radius = getRadius(event.getMachine());
+
         switch (event.getRecipe().getId().toString()) {
             case "wasteland:weak_essence":
-                applyResolver((ServerLevel) event.getMachine().getLevel(), ChunkEventSystem.getNextSpiralPos(event.getMachine().getPos(), "recovering_essence_progress", getRadius(event.getMachine()), weakEssencePredicate), "recovering");
-                break;
+                applyResolver(level, ChunkEventSystem.getNextSpiralPos(machinePos, "recovering_essence_progress", radius, weakEssencePredicate), "recovering");
+                return;
             case "wasteland:verdant_essence":
-                applyResolver((ServerLevel) event.getMachine().getLevel(), ChunkEventSystem.getNextSpiralPos(event.getMachine().getPos(), "verdant_essence_progress", getRadius(event.getMachine()), verdantEssencePredicate), "minecraft");
-                break;
+                applyResolver(level, ChunkEventSystem.getNextSpiralPos(machinePos, "verdant_essence_progress", radius, verdantEssencePredicate), "minecraft");
+                return;
         }
+
+        FertilizerItem.FertilizerType fertilizerType = getFertilizerType(event.getRecipe());
+        if (fertilizerType != null) {
+            FertilizerItem.applyEcostabilizerPatch(level, ChunkEventSystem.getInstance().getNextFertilizerPos(event.getMachine(), fertilizerType), fertilizerType);
+        }
+    }
+
+    private static @Nullable FertilizerItem.FertilizerType getFertilizerType(MBDRecipe recipe) {
+        List<Content> itemInputs = recipe.getInputContents(ItemRecipeCapability.CAP);
+        if (itemInputs.isEmpty()) return null;
+
+        for (Content content : itemInputs) {
+            if (content.content instanceof Ingredient ingredient) {
+                for (ItemStack stack : ingredient.getItems()) {
+                    if (stack.getItem() instanceof FertilizerItem fertilizer && fertilizer.getType().size == 6) {
+                        return fertilizer.getType();
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public static void applyResolver(ServerLevel level, BlockPos pos, String namespace) {

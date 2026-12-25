@@ -34,6 +34,7 @@ public class ModTags {
         public static final TagKey<Block> MARINE_SAPLINGS = tag("marine_saplings");
 
         public static final TagKey<Block> RUINED_SOIL = tag("ruined_soil");
+        public static final TagKey<Block> MUD_CONVERTIBLE = tag("mud_convertible");
     }
 
     private static TagKey<Block> tag(String name) {
