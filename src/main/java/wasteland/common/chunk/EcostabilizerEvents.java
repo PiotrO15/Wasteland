@@ -32,6 +32,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.common.util.TriPredicate;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.jetbrains.annotations.Nullable;
@@ -83,7 +84,7 @@ public class EcostabilizerEvents {
 
         recalculateStages(event.getMachine().getPos(), event.getMachine(), event.getMachine().getLevel().registryAccess());
 
-        Wasteland.LOGGER.warn("Computed data for machine formed with id {} at {}", event.getMachine().getDefinition().id(), event.getMachine().getPos());
+        Wasteland.debugLog("Computed data for machine formed with id {} at {}", event.getMachine().getDefinition().id(), event.getMachine().getPos());
     }
 
     @SubscribeEvent
@@ -94,7 +95,14 @@ public class EcostabilizerEvents {
         }
 
         ChunkEventSystem.getInstance().unregisterListener(event.getMachine().getPos());
-        Wasteland.LOGGER.warn("Removed invalid machine at {}", event.getMachine().getPos());
+        Wasteland.debugLog("Removed invalid machine at {}", event.getMachine().getPos());
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            ChunkEventSystem.getInstance().flushPendingUpdates();
+        }
     }
 
     @SubscribeEvent
@@ -250,7 +258,7 @@ public class EcostabilizerEvents {
                     if (oldBiomeHolder != newBiome.get()) {
                         BlockPos pos = new BlockPos(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z));
                         ChunkEventSystem.getInstance().notifyBiomeDelta(pos, oldBiomeHolder, newBiome.get(), level);
-                        Wasteland.LOGGER.warn("Changed biome at {}", pos);
+                        Wasteland.debugLog("Changed biome at {}", pos);
                     }
 
                     return newBiome.get();
@@ -354,7 +362,7 @@ public class EcostabilizerEvents {
         int stageBefore = getStage(machine);
         Set<EcosystemTask> finishedTasks = new HashSet<>();
 
-        Wasteland.LOGGER.warn("Starting stage recalculation at {}", pos);
+        Wasteland.debugLog("Starting stage recalculation at {}", pos);
         for (int i = 1; i < 5; i++) {
             boolean completed = true;
             for (var task : ecosystem.get().tasksForStage(i, registryAccess)) {
@@ -367,7 +375,7 @@ public class EcostabilizerEvents {
                 }
             }
             if (!completed || i == 4) {
-                Wasteland.LOGGER.warn("Finished recalculating stage {} at {}, {}", i, pos, completed);
+                Wasteland.debugLog("Finished recalculating stage {} at {}, {}", i, pos, completed);
                 setStage(machine, completed ? 5 : i);
                 ChunkEventSystem.getInstance().updateCachedAnimalSpawners(pos, i, ecosystem.get(), finishedTasks);
                 break;
@@ -405,14 +413,14 @@ public class EcostabilizerEvents {
         }
 
         if (!SpawnPlacements.checkSpawnRules(type, level, MobSpawnType.NATURAL, trySpawnPos, random)) {
-            Wasteland.LOGGER.warn("Spawn at {} rules check failed", trySpawnPos);
+            Wasteland.debugLog("Spawn at {} rules check failed", trySpawnPos);
             return;
         }
 
         Entity e = type.spawn(level, spawner.nbt(), null, trySpawnPos, MobSpawnType.NATURAL, false, false);
         if (e != null) {
             e.load(e.serializeNBT().merge(spawner.nbt()));
-            Wasteland.LOGGER.warn("Spawning animal {} at {}", spawner, trySpawnPos);
+            Wasteland.debugLog("Spawning animal {} at {}", spawner, trySpawnPos);
         }
     }
 

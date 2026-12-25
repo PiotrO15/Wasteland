@@ -48,6 +48,12 @@ public class Wasteland {
     public static final String MOD_ID = "wasteland";
     public static final Logger LOGGER = LogManager.getLogger("Wasteland");
 
+    public static void debugLog(String message, Object... args) {
+        if (CommonConfig.isDebugLoggingEnabled()) {
+            LOGGER.info(message, args);
+        }
+    }
+
     private static final String PROTOCOL_VERSION = "1";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MOD_ID, "main"),

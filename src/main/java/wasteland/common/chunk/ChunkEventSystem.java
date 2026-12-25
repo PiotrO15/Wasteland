@@ -26,6 +26,7 @@ import wasteland.common.item.FertilizerItem;
 import wasteland.common.packet.SyncRadiusMapPacket;
 import wasteland.common.registry.AnimalGroupRegistry;
 import wasteland.common.registry.BlockGroupRegistry;
+import wasteland.config.CommonConfig;
 
 import java.util.*;
 import java.util.function.BiPredicate;
@@ -42,6 +43,25 @@ public class ChunkEventSystem {
         long nextRetryTick;
     }
 
+    private static final class PendingUpdates {
+        final Map<TagKey<Block>, Integer> blockDeltas = new HashMap<>();
+        final EnumMap<BiomeEcosystemTask.BiomeType, Integer> biomeDeltas = new EnumMap<>(BiomeEcosystemTask.BiomeType.class);
+        final Map<TagKey<EntityType<?>>, Integer> animalDeltas = new HashMap<>();
+
+        boolean hasNonZeroDelta() {
+            for (int delta : blockDeltas.values()) {
+                if (delta != 0) return true;
+            }
+            for (int delta : biomeDeltas.values()) {
+                if (delta != 0) return true;
+            }
+            for (int delta : animalDeltas.values()) {
+                if (delta != 0) return true;
+            }
+            return false;
+        }
+    }
+
     private final Map<BlockPos, Map<TagKey<Block>, Integer>> blockData =  new HashMap<>();
     private final Map<BlockPos, EnumMap<BiomeEcosystemTask.BiomeType, Integer>> biomeData = new HashMap<>();
     private final Map<BlockPos, MBDMachine> machineData = new HashMap<>();
@@ -49,6 +69,7 @@ public class ChunkEventSystem {
     private final Map<BlockPos, Map<TagKey<EntityType<?>>, Integer>> animalData = new HashMap<>();
     private final Map<BlockPos, List<AnimalSpawner>> cachedAnimalSpawners = new HashMap<>();
     private final Map<BlockPos, EnumMap<VerdantChunk.MaskType, SpiralMaskState>> maskSpiralProgress = new HashMap<>();
+    private final Map<BlockPos, PendingUpdates> pendingUpdates = new HashMap<>();
 
     private static ChunkEventSystem instance;
 
@@ -58,7 +79,7 @@ public class ChunkEventSystem {
     }
 
     public void computeStats(BlockPos stabilizer, int radius, Level level) {
-        Wasteland.LOGGER.warn("Running computeStats for ecostabilizer at {} with radius {}", stabilizer, radius);
+        Wasteland.debugLog("Running computeStats for ecostabilizer at {} with radius {}", stabilizer, radius);
         int chunkRadius = radius / 4;
         Map<TagKey<Block>, Integer> groups = new HashMap<>();
 
@@ -81,7 +102,7 @@ public class ChunkEventSystem {
             }
         }
         blockData.put(stabilizer, groups);
-        Wasteland.LOGGER.warn("Finished computeStats for ecostabilizer at {} with radius {}", stabilizer, radius);
+        Wasteland.debugLog("Finished computeStats for ecostabilizer at {} with radius {}", stabilizer, radius);
     }
 
     public void computeBiomeStats(BlockPos stabilizer, int radius, Level level, TagKey<Biome> tag) {
@@ -116,7 +137,7 @@ public class ChunkEventSystem {
                 }
             }
             counts.put(type, count);
-            Wasteland.LOGGER.warn("Computed biome stats at {}, found {} of type {}", stabilizer, count, type);
+            Wasteland.debugLog("Computed biome stats at {}, found {} of type {}", stabilizer, count, type);
         }
         biomeData.put(stabilizer, counts);
     }
@@ -156,7 +177,7 @@ public class ChunkEventSystem {
         }
 
         animalData.put(stabilizer, counts);
-        counts.forEach((type, count) -> Wasteland.LOGGER.warn("Computed mob stats at {}: {} of {}", stabilizer, count, type));
+        counts.forEach((type, count) -> Wasteland.debugLog("Computed mob stats at {}: {} of {}", stabilizer, count, type));
     }
 
     public void registerListener(MBDMachine stabilizer, int radius) {
@@ -175,33 +196,117 @@ public class ChunkEventSystem {
         biomeData.remove(entity);
         machineRadius.remove(entity);
         maskSpiralProgress.remove(entity);
+        pendingUpdates.remove(entity);
 
         SyncRadiusMapPacket.syncToAll();
     }
 
     public void notifyIncrease(BlockPos pos, TagKey<Block> blockGroup, int amount, Level level) {
-        notify(pos, entity -> {
-            int value = blockData.getOrDefault(entity, Map.of()).getOrDefault(blockGroup, 0) + amount;
-            blockData.getOrDefault(entity, new HashMap<>()).put(blockGroup, value);
-            EcostabilizerEvents.recalculateStages(entity, machineData.get(entity), level.registryAccess());
-            Wasteland.LOGGER.warn("Increased multiblock {} at {} with amount {}, now {}", blockGroup.location(), entity, amount, value);
-        });
+        updateBlockCount(pos, blockGroup, amount);
     }
 
     public void notifyDecrease(BlockPos pos, TagKey<Block> blockGroup, int amount, Level level) {
+        updateBlockCount(pos, blockGroup, -amount);
+    }
+
+    private void updateBlockCount(BlockPos pos, TagKey<Block> blockGroup, int delta) {
+        if (delta == 0) return;
+
         notify(pos, entity -> {
-            int value = blockData.getOrDefault(entity, Map.of()).getOrDefault(blockGroup, 0) - amount;
-            blockData.getOrDefault(entity, new HashMap<>()).put(blockGroup, value);
-            EcostabilizerEvents.recalculateStages(entity, machineData.get(entity), level.registryAccess());
-            Wasteland.LOGGER.warn("Decreased multiblock {} at {} with amount {}, now {}", blockGroup.location(), entity, amount, value);
+            blockData.computeIfAbsent(entity, k -> new HashMap<>())
+                    .merge(blockGroup, delta, Integer::sum);
+            pendingUpdates.computeIfAbsent(entity, k -> new PendingUpdates())
+                    .blockDeltas.merge(blockGroup, delta, Integer::sum);
         });
     }
 
     public void notify(BlockPos pos, Consumer<BlockPos> action) {
-        for (BlockPos machinePos : new ArrayList<>(machineData.keySet())) {
+        for (BlockPos machinePos : machineData.keySet()) {
             Integer radius = machineRadius.get(machinePos);
             if (radius != null && withinRadius(machinePos, pos, radius)) {
                 action.accept(machinePos);
+            }
+        }
+    }
+
+    public void flushPendingUpdates() {
+        if (pendingUpdates.isEmpty()) return;
+
+        Map<BlockPos, PendingUpdates> snapshot = new HashMap<>(pendingUpdates);
+        pendingUpdates.clear();
+
+        for (Map.Entry<BlockPos, PendingUpdates> entry : snapshot.entrySet()) {
+            BlockPos machinePos = entry.getKey();
+            PendingUpdates updates = entry.getValue();
+            if (!updates.hasNonZeroDelta()) continue;
+
+            MBDMachine machine = machineData.get(machinePos);
+            if (machine == null || machine.getLevel() == null || machine.getLevel().isClientSide()) continue;
+
+            if (CommonConfig.isDebugLoggingEnabled()) {
+                logBatchedUpdates(machinePos, updates);
+            }
+
+            EcostabilizerEvents.recalculateStages(machinePos, machine, machine.getLevel().registryAccess());
+        }
+    }
+
+    private void logBatchedUpdates(BlockPos machinePos, PendingUpdates updates) {
+        if (!updates.blockDeltas.isEmpty()) {
+            Map<TagKey<Block>, Integer> counts = blockData.getOrDefault(machinePos, Map.of());
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<TagKey<Block>, Integer> e : updates.blockDeltas.entrySet()) {
+                int delta = e.getValue();
+                if (delta == 0) continue;
+                if (!sb.isEmpty()) sb.append(", ");
+                sb.append(e.getKey().location())
+                        .append(delta > 0 ? " +" : " ")
+                        .append(delta)
+                        .append(" (now ")
+                        .append(counts.getOrDefault(e.getKey(), 0))
+                        .append(")");
+            }
+            if (!sb.isEmpty()) {
+                Wasteland.debugLog("Ecostabilizer at {} block updates: {}", machinePos, sb);
+            }
+        }
+
+        if (!updates.biomeDeltas.isEmpty()) {
+            EnumMap<BiomeEcosystemTask.BiomeType, Integer> counts = biomeData.get(machinePos);
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<BiomeEcosystemTask.BiomeType, Integer> e : updates.biomeDeltas.entrySet()) {
+                int delta = e.getValue();
+                if (delta == 0) continue;
+                if (!sb.isEmpty()) sb.append(", ");
+                int now = counts == null ? 0 : counts.getOrDefault(e.getKey(), 0);
+                sb.append(e.getKey())
+                        .append(delta > 0 ? " +" : " ")
+                        .append(delta)
+                        .append(" (now ")
+                        .append(now * SAMPLE_AREA)
+                        .append(")");
+            }
+            if (!sb.isEmpty()) {
+                Wasteland.debugLog("Ecostabilizer at {} biome updates: {}", machinePos, sb);
+            }
+        }
+
+        if (!updates.animalDeltas.isEmpty()) {
+            Map<TagKey<EntityType<?>>, Integer> counts = animalData.getOrDefault(machinePos, Map.of());
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<TagKey<EntityType<?>>, Integer> e : updates.animalDeltas.entrySet()) {
+                int delta = e.getValue();
+                if (delta == 0) continue;
+                if (!sb.isEmpty()) sb.append(", ");
+                sb.append(e.getKey().location())
+                        .append(delta > 0 ? " +" : " ")
+                        .append(delta)
+                        .append(" (now ")
+                        .append(counts.getOrDefault(e.getKey(), 0))
+                        .append(")");
+            }
+            if (!sb.isEmpty()) {
+                Wasteland.debugLog("Ecostabilizer at {} animal updates: {}", machinePos, sb);
             }
         }
     }
@@ -239,11 +344,12 @@ public class ChunkEventSystem {
                 boolean isMatch = matches(newBiome, tag, type);
 
                 if (wasMatch != isMatch) {
-//                    Wasteland.LOGGER.warn("Biome delta fired: pos={} type={} {}→{}", pos, type, wasMatch, isMatch);
+                    int delta = isMatch ? 1 : -1;
                     EnumMap<BiomeEcosystemTask.BiomeType, Integer> counts =
                             biomeData.computeIfAbsent(machinePos, k -> new EnumMap<>(BiomeEcosystemTask.BiomeType.class));
-                    counts.merge(type, isMatch ? 1 : -1, Integer::sum);
-                    EcostabilizerEvents.recalculateStages(machinePos, machineData.get(machinePos), level.registryAccess());
+                    counts.merge(type, delta, Integer::sum);
+                    pendingUpdates.computeIfAbsent(machinePos, k -> new PendingUpdates())
+                            .biomeDeltas.merge(type, delta, Integer::sum);
                 }
             }
         });
@@ -444,25 +550,15 @@ public class ChunkEventSystem {
 
     private void updateMobCount(BlockPos stabilizer, Mob mob, int amount) {
         MBDMachine machine = machineData.get(stabilizer);
-        if (machine == null) return;
-
-        boolean changed = false;
+        if (machine == null || amount == 0) return;
 
         for (TagKey<EntityType<?>> type : AnimalGroupRegistry.values()) {
             if (AnimalGroupRegistry.matches(type, mob)) {
-                int value = animalData.getOrDefault(stabilizer, Map.of()).getOrDefault(type, 0) + amount;
-                animalData.getOrDefault(stabilizer, new HashMap<>()).put(type, value);
-                if (amount == -1) {
-                    Wasteland.LOGGER.warn("Mob {} at {} left Ecostabilizer({}) radius, new amount: {} for group {}", mob.getType(), mob.blockPosition(), stabilizer, value, type.location());
-                } else {
-                    Wasteland.LOGGER.warn("Mob {} at {} entered Ecostabilizer({}) radius, new amount: {} for group {}", mob.getType(), mob.blockPosition(), stabilizer, value, type.location());
-                }
-                changed = true;
+                animalData.computeIfAbsent(stabilizer, k -> new HashMap<>())
+                        .merge(type, amount, Integer::sum);
+                pendingUpdates.computeIfAbsent(stabilizer, k -> new PendingUpdates())
+                        .animalDeltas.merge(type, amount, Integer::sum);
             }
-        }
-
-        if (changed) {
-            EcostabilizerEvents.recalculateStages(stabilizer, machine, mob.level().registryAccess());
         }
     }
 
