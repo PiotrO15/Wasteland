@@ -172,9 +172,11 @@ public class FertilizerItem extends Item {
 
     private static boolean samplePattern(long seed, int x, int z) {
         WaveNoiseCache cache = getWaveNoise(seed);
-        double rotated = x * 0.85 + z * 0.52;
-        double warp = cache.warpNoise.getValue(x * 0.055, z * 0.055) * 4.5;
-        double detail = cache.detailNoise.getValue(x * 0.16, z * 0.16) * 0.25;
+        double sx = x / 1.5;
+        double sz = z / 1.5;
+        double rotated = sx * 0.85 + sz * 0.52;
+        double warp = cache.warpNoise.getValue(sx * 0.055, sz * 0.055) * 4.5;
+        double detail = cache.detailNoise.getValue(sx * 0.16, sz * 0.16) * 0.25;
         double wave = Math.sin((rotated + warp) * 0.65) + detail;
         return wave > 0.0;
     }
@@ -274,6 +276,8 @@ public class FertilizerItem extends Item {
                     || !state.getFluidState().isEmpty()
                     || state.is(BlockTags.LEAVES)
                     || state.is(BlockTags.SNOW)
+                    || state.is(ModBlocks.DEAD_LOG.get())
+                    || state.is(ModBlocks.DEAD_MUSHROOM_STEM.get())
                     || state.canBeReplaced()) {
                 cursor.move(Direction.DOWN);
             } else {
@@ -318,7 +322,7 @@ public class FertilizerItem extends Item {
                     double dist = Math.sqrt(Math.pow(dx - center, 2) + Math.pow(dz - center, 2));
                     double normalized = dist / maxDist;
                     double noisy = normalized + (random.nextDouble() - 0.5) * 0.5;
-                    if (noisy > 0.55) continue;
+                    if (noisy > 0.65) continue;
                 }
 
                 int x = baseX + dx;
