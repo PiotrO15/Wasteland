@@ -277,6 +277,7 @@ public class FertilizerItem extends Item {
                     || state.is(BlockTags.LEAVES)
                     || state.is(BlockTags.SNOW)
                     || state.is(ModBlocks.DEAD_LOG.get())
+                    || state.is(ModBlocks.OVERGROWN_DEAD_LOG.get())
                     || state.is(ModBlocks.DEAD_MUSHROOM_STEM.get())
                     || state.canBeReplaced()) {
                 cursor.move(Direction.DOWN);

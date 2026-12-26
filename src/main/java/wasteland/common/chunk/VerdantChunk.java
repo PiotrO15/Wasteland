@@ -25,7 +25,8 @@ public class VerdantChunk implements INBTSerializable<CompoundTag> {
     public enum MaskType {
         SOIL_FERTILIZER("soil_fertilizer"),
         MUD_FERTILIZER("mud_fertilizer"),
-        COARSE_FERTILIZER("coarse_fertilizer");
+        COARSE_FERTILIZER("coarse_fertilizer"),
+        SEED_MIX("seed_mix");
 
         private final String nbtKey;
 

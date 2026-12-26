@@ -23,6 +23,7 @@ import wasteland.common.block.ecostabilizer.EcosystemDefinition;
 import wasteland.common.block.ecostabilizer.task.BiomeEcosystemTask;
 import wasteland.common.block.ecostabilizer.task.EcosystemTask;
 import wasteland.common.item.FertilizerItem;
+import wasteland.common.item.SeedMixItem;
 import wasteland.common.packet.SyncRadiusMapPacket;
 import wasteland.common.registry.AnimalGroupRegistry;
 import wasteland.common.registry.BlockGroupRegistry;
@@ -41,6 +42,7 @@ public class ChunkEventSystem {
         int index;
         int radius;
         long nextRetryTick;
+        Object lastSource;
     }
 
     private static final class PendingUpdates {
@@ -479,23 +481,31 @@ public class ChunkEventSystem {
         return null;
     }
 
-    public boolean hasNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator) {
-        return findNextMaskPos(machine, maskType, validator, false) != null;
+    public boolean hasNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, Object sourceKey, BiPredicate<ServerLevel, BlockPos> validator) {
+        return findNextMaskPos(machine, maskType, sourceKey, validator, false) != null;
     }
 
-    public @Nullable BlockPos getNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator) {
-        return findNextMaskPos(machine, maskType, validator, true);
+    public @Nullable BlockPos getNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, Object sourceKey, BiPredicate<ServerLevel, BlockPos> validator) {
+        return findNextMaskPos(machine, maskType, sourceKey, validator, true);
     }
 
     public boolean hasNextFertilizerPos(MBDMachine machine, FertilizerItem.FertilizerType type) {
-        return hasNextMaskPos(machine, type.maskType, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
+        return hasNextMaskPos(machine, type.maskType, type, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
     }
 
     public @Nullable BlockPos getNextFertilizerPos(MBDMachine machine, FertilizerItem.FertilizerType type) {
-        return getNextMaskPos(machine, type.maskType, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
+        return getNextMaskPos(machine, type.maskType, type, (level, pos) -> FertilizerItem.hasReplaceableInSubchunk(level, pos, type));
     }
 
-    private @Nullable BlockPos findNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, BiPredicate<ServerLevel, BlockPos> validator, boolean advance) {
+    public boolean hasNextSeedMixPos(MBDMachine machine, SeedMixItem seedMix) {
+        return hasNextMaskPos(machine, VerdantChunk.MaskType.SEED_MIX, seedMix, seedMix::canApplyToSubchunk);
+    }
+
+    public @Nullable BlockPos getNextSeedMixPos(MBDMachine machine, SeedMixItem seedMix) {
+        return getNextMaskPos(machine, VerdantChunk.MaskType.SEED_MIX, seedMix, seedMix::canApplyToSubchunk);
+    }
+
+    private @Nullable BlockPos findNextMaskPos(MBDMachine machine, VerdantChunk.MaskType maskType, Object sourceKey, BiPredicate<ServerLevel, BlockPos> validator, boolean advance) {
         if (!(machine.getLevel() instanceof ServerLevel serverLevel)) return null;
 
         BlockPos machinePos = machine.getPos();
@@ -507,8 +517,9 @@ public class ChunkEventSystem {
                 maskSpiralProgress.computeIfAbsent(machinePos, k -> new EnumMap<>(VerdantChunk.MaskType.class));
         SpiralMaskState state = byMask.computeIfAbsent(maskType, k -> new SpiralMaskState());
 
-        if (state.radius != radius) {
+        if (state.radius != radius || !Objects.equals(state.lastSource, sourceKey)) {
             state.radius = radius;
+            state.lastSource = sourceKey;
             state.index = 0;
             state.nextRetryTick = 0;
         }

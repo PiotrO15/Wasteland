@@ -5,6 +5,7 @@ import com.lowdragmc.mbd2.api.recipe.content.Content;
 import com.lowdragmc.mbd2.common.capability.recipe.ItemRecipeCapability;
 import com.lowdragmc.mbd2.common.machine.MBDMachine;
 import com.lowdragmc.mbd2.common.machine.definition.config.event.*;
+import com.lowdragmc.mbd2.common.trait.item.ItemSlotCapabilityTrait;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.core.*;
 import net.minecraft.core.particles.ParticleTypes;
@@ -17,6 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
@@ -35,6 +37,7 @@ import net.minecraftforge.common.util.TriPredicate;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import wasteland.Wasteland;
 import wasteland.client.EcostabilizerRadiusMapCache;
@@ -43,6 +46,7 @@ import wasteland.common.block.ecostabilizer.Ecosystem;
 import wasteland.common.block.ecostabilizer.EcosystemDefinition;
 import wasteland.common.block.ecostabilizer.task.EcosystemTask;
 import wasteland.common.item.FertilizerItem;
+import wasteland.common.item.SeedMixItem;
 import wasteland.common.packet.SyncRadiusMapPacket;
 import wasteland.common.registry.ModRegistries;
 
@@ -140,6 +144,8 @@ public class EcostabilizerEvents {
         return biomeHolder.is(tagKey);
     };
 
+    private static final String ACTIVE_RECIPE_ITEM_KEY = "active_recipe_item";
+
     @SubscribeEvent
     public static void beforeRecipe(MachineBeforeRecipeWorkingEvent event) {
         if (event.getMachine().getLevel().isClientSide()) return;
@@ -160,10 +166,28 @@ public class EcostabilizerEvents {
                 return;
         }
 
-        FertilizerItem.FertilizerType fertilizerType = getFertilizerType(event.getRecipe());
-        if (fertilizerType != null) {
-            if (!ChunkEventSystem.getInstance().hasNextFertilizerPos(event.getMachine(), fertilizerType))
-                event.setCanceled(true);
+        Ingredient ingredient = findPatchIngredient(event.getRecipe());
+        if (ingredient == null) return;
+
+        ItemStack[] choices = ingredient.getItems();
+        boolean multiChoice = choices.length != 1;
+        Item item = multiChoice ? findInItemInput(event.getMachine(), ingredient).getItem() : choices[0].getItem();
+
+        boolean valid = false;
+        if (item instanceof FertilizerItem fertilizer) {
+            FertilizerItem.FertilizerType type = fertilizer.getType();
+            valid = type.size == 6 && ChunkEventSystem.getInstance().hasNextFertilizerPos(event.getMachine(), type);
+        } else if (item instanceof SeedMixItem seedMix) {
+            valid = ChunkEventSystem.getInstance().hasNextSeedMixPos(event.getMachine(), seedMix);
+        }
+
+        if (!valid) {
+            event.setCanceled(true);
+        } else if (multiChoice) {
+            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+            if (id != null) {
+                setCustomData(event.getMachine(), tag -> tag.putString(ACTIVE_RECIPE_ITEM_KEY, id.toString()));
+            }
         }
     }
 
@@ -185,26 +209,52 @@ public class EcostabilizerEvents {
                 return;
         }
 
-        FertilizerItem.FertilizerType fertilizerType = getFertilizerType(event.getRecipe());
-        if (fertilizerType != null) {
-            FertilizerItem.applyEcostabilizerPatch(level, ChunkEventSystem.getInstance().getNextFertilizerPos(event.getMachine(), fertilizerType), fertilizerType);
+        Ingredient ingredient = findPatchIngredient(event.getRecipe());
+        if (ingredient == null) return;
+
+        ItemStack[] choices = ingredient.getItems();
+        Item item = null;
+        if (choices.length == 1) {
+            item = choices[0].getItem();
+        } else {
+            String saved = event.getMachine().getCustomData().getString(ACTIVE_RECIPE_ITEM_KEY);
+            if (!saved.isEmpty()) {
+                ResourceLocation id = ResourceLocation.tryParse(saved);
+                if (id != null) item = ForgeRegistries.ITEMS.getValue(id);
+                setCustomData(event.getMachine(), tag -> tag.remove(ACTIVE_RECIPE_ITEM_KEY));
+            }
+        }
+
+        if (item instanceof FertilizerItem fertilizer && fertilizer.getType().size == 6) {
+            FertilizerItem.FertilizerType type = fertilizer.getType();
+            FertilizerItem.applyEcostabilizerPatch(level, ChunkEventSystem.getInstance().getNextFertilizerPos(event.getMachine(), type), type);
+        } else if (item instanceof SeedMixItem seedMix) {
+            SeedMixItem.applyEcostabilizerPatch(level, ChunkEventSystem.getInstance().getNextSeedMixPos(event.getMachine(), seedMix), seedMix);
         }
     }
 
-    private static @Nullable FertilizerItem.FertilizerType getFertilizerType(MBDRecipe recipe) {
-        List<Content> itemInputs = recipe.getInputContents(ItemRecipeCapability.CAP);
-        if (itemInputs.isEmpty()) return null;
-
-        for (Content content : itemInputs) {
+    private static @Nullable Ingredient findPatchIngredient(MBDRecipe recipe) {
+        for (Content content : recipe.getInputContents(ItemRecipeCapability.CAP)) {
             if (content.content instanceof Ingredient ingredient) {
                 for (ItemStack stack : ingredient.getItems()) {
-                    if (stack.getItem() instanceof FertilizerItem fertilizer && fertilizer.getType().size == 6) {
-                        return fertilizer.getType();
+                    if (stack.getItem() instanceof FertilizerItem || stack.getItem() instanceof SeedMixItem) {
+                        return ingredient;
                     }
                 }
             }
         }
         return null;
+    }
+
+    private static ItemStack findInItemInput(MBDMachine machine, Ingredient ingredient) {
+        if (!(machine.getTraitByName("item_input") instanceof ItemSlotCapabilityTrait input)) return ItemStack.EMPTY;
+        for (int i = 0; i < input.storage.getSlots(); i++) {
+            ItemStack stack = input.storage.getStackInSlot(i);
+            if (!stack.isEmpty() && ingredient.test(stack)) {
+                return stack;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     public static void applyResolver(ServerLevel level, BlockPos pos, String namespace) {
