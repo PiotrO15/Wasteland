@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "wasteland:block/dead_log_top",
+    "side": "wasteland:block/overgrown_dead_log"
+  }
+}

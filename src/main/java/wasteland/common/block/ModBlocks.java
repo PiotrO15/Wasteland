@@ -42,6 +42,7 @@ public class ModBlocks {
     public static final RegistryObject<Block> DEAD_TRAPDOOR = registerBlockItem("dead_trapdoor", new TrapDoorBlock(BlockBehaviour.Properties.copy(Blocks.OAK_TRAPDOOR), DEAD_WOOD_BLOCK_SET_TYPE));
     public static final RegistryObject<Block> DEAD_PRESSURE_PLATE = registerBlockItem("dead_pressure_plate", new PressurePlateBlock(PressurePlateBlock.Sensitivity.EVERYTHING, BlockBehaviour.Properties.copy(Blocks.OAK_PRESSURE_PLATE), DEAD_WOOD_BLOCK_SET_TYPE));
     public static final RegistryObject<Block> DEAD_BUTTON = registerBlockItem("dead_button", new ButtonBlock(BlockBehaviour.Properties.copy(Blocks.OAK_BUTTON), DEAD_WOOD_BLOCK_SET_TYPE, 30, true));
+    public static final RegistryObject<Block> OVERGROWN_DEAD_LOG = registerBlockItem("overgrown_dead_log", new OvergrownDeadLog(BlockBehaviour.Properties.copy(Blocks.OAK_LOG)));
 
     public static final RegistryObject<Block> FROSTED_DEAD_GRASS = registerBlockItem("frosted_dead_grass", new DeadGrass(6));
     public static final RegistryObject<Block> SHORT_DEAD_GRASS = registerBlockItem("short_dead_grass", new DeadGrass(4));
@@ -74,6 +75,7 @@ public class ModBlocks {
             event.accept(RESTORING_SOIL);
             event.accept(DEPLETED_SOIL_FARMLAND);
             event.accept(DEAD_LOG);
+            event.accept(OVERGROWN_DEAD_LOG);
             event.accept(FROSTED_DEAD_GRASS);
             event.accept(SHORT_DEAD_GRASS);
             event.accept(TALL_DEAD_GRASS);
@@ -93,6 +95,7 @@ public class ModBlocks {
             event.accept(DEAD_TRAPDOOR);
             event.accept(DEAD_PRESSURE_PLATE);
             event.accept(DEAD_BUTTON);
+            event.accept(OVERGROWN_DEAD_LOG);
         }
     }
 }
