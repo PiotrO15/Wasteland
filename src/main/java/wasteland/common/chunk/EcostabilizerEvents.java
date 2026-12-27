@@ -36,11 +36,14 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.common.util.TriPredicate;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 import wasteland.Wasteland;
 import wasteland.client.EcostabilizerRadiusMapCache;
+import wasteland.common.block.ecostabilizer.AnimalEvents;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.block.ecostabilizer.Ecosystem;
 import wasteland.common.block.ecostabilizer.EcosystemDefinition;
@@ -103,9 +106,21 @@ public class EcostabilizerEvents {
     }
 
     @SubscribeEvent
+    public static void onServerAboutToStart(ServerAboutToStartEvent event) {
+        ChunkEventSystem.getInstance().clear();
+        AnimalEvents.getInstance().clear();
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        ChunkEventSystem.getInstance().clear();
+        AnimalEvents.getInstance().clear();
+    }
+
+    @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
-            ChunkEventSystem.getInstance().flushPendingUpdates();
+            ChunkEventSystem.getInstance().flushPendingUpdates(event.getServer());
         }
     }
 

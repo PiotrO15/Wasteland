@@ -22,6 +22,17 @@ public class AnimalEvents {
         return instance;
     }
 
+    public void clear() {
+        affectedEcostabilizers.clear();
+    }
+
+    public void unregisterStabilizer(BlockPos stabilizer) {
+        affectedEcostabilizers.values().removeIf(set -> {
+            set.remove(stabilizer);
+            return set.isEmpty();
+        });
+    }
+
     public void onPositionChanged(Mob mob) {
         evaluate(mob);
     }
@@ -60,7 +71,8 @@ public class AnimalEvents {
         Set<BlockPos> current = new HashSet<>();
 
         for (var entry : ChunkEventSystem.getInstance().getMachineRadiusMap().entrySet()) {
-            if (ChunkEventSystem.withinRadius(entry.getKey(), mob.blockPosition(), entry.getValue())) {
+            if (ChunkEventSystem.getInstance().isMachineInLevel(entry.getKey(), mob.level())
+                    && ChunkEventSystem.withinRadius(entry.getKey(), mob.blockPosition(), entry.getValue())) {
                 current.add(entry.getKey());
             }
         }

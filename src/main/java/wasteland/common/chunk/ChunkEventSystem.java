@@ -4,6 +4,7 @@ import com.lowdragmc.mbd2.common.machine.MBDMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
@@ -192,29 +193,48 @@ public class ChunkEventSystem {
         SyncRadiusMapPacket.syncToAll();
     }
 
+    public void clear() {
+        blockData.clear();
+        biomeData.clear();
+        machineData.clear();
+        machineRadius.clear();
+        animalData.clear();
+        cachedAnimalSpawners.clear();
+        maskSpiralProgress.clear();
+        pendingUpdates.clear();
+    }
+
+    public boolean isMachineInLevel(BlockPos pos, Level level) {
+        MBDMachine machine = machineData.get(pos);
+        return machine != null && machine.getLevel() == level;
+    }
+
     public void unregisterListener(BlockPos entity) {
         blockData.remove(entity);
         machineData.remove(entity);
         biomeData.remove(entity);
         machineRadius.remove(entity);
+        animalData.remove(entity);
+        cachedAnimalSpawners.remove(entity);
         maskSpiralProgress.remove(entity);
         pendingUpdates.remove(entity);
+        AnimalEvents.getInstance().unregisterStabilizer(entity);
 
         SyncRadiusMapPacket.syncToAll();
     }
 
     public void notifyIncrease(BlockPos pos, TagKey<Block> blockGroup, int amount, Level level) {
-        updateBlockCount(pos, blockGroup, amount);
+        updateBlockCount(level, pos, blockGroup, amount);
     }
 
     public void notifyDecrease(BlockPos pos, TagKey<Block> blockGroup, int amount, Level level) {
-        updateBlockCount(pos, blockGroup, -amount);
+        updateBlockCount(level, pos, blockGroup, -amount);
     }
 
-    private void updateBlockCount(BlockPos pos, TagKey<Block> blockGroup, int delta) {
+    private void updateBlockCount(Level level, BlockPos pos, TagKey<Block> blockGroup, int delta) {
         if (delta == 0) return;
 
-        notify(pos, entity -> {
+        notify(level, pos, entity -> {
             blockData.computeIfAbsent(entity, k -> new HashMap<>())
                     .merge(blockGroup, delta, Integer::sum);
             pendingUpdates.computeIfAbsent(entity, k -> new PendingUpdates())
@@ -231,7 +251,19 @@ public class ChunkEventSystem {
         }
     }
 
-    public void flushPendingUpdates() {
+    public void notify(Level level, BlockPos pos, Consumer<BlockPos> action) {
+        for (Map.Entry<BlockPos, MBDMachine> entry : machineData.entrySet()) {
+            MBDMachine machine = entry.getValue();
+            if (machine == null || machine.getLevel() != level) continue;
+            BlockPos machinePos = entry.getKey();
+            Integer radius = machineRadius.get(machinePos);
+            if (radius != null && withinRadius(machinePos, pos, radius)) {
+                action.accept(machinePos);
+            }
+        }
+    }
+
+    public void flushPendingUpdates(MinecraftServer server) {
         if (pendingUpdates.isEmpty()) return;
 
         Map<BlockPos, PendingUpdates> snapshot = new HashMap<>(pendingUpdates);
@@ -243,13 +275,14 @@ public class ChunkEventSystem {
             if (!updates.hasNonZeroDelta()) continue;
 
             MBDMachine machine = machineData.get(machinePos);
-            if (machine == null || machine.getLevel() == null || machine.getLevel().isClientSide()) continue;
+            if (machine == null || !(machine.getLevel() instanceof ServerLevel serverLevel)) continue;
+            if (server != null && serverLevel.getServer() != server) continue;
 
             if (CommonConfig.isDebugLoggingEnabled()) {
                 logBatchedUpdates(machinePos, updates);
             }
 
-            EcostabilizerEvents.recalculateStages(machinePos, machine, machine.getLevel().registryAccess());
+            EcostabilizerEvents.recalculateStages(machinePos, machine, serverLevel.registryAccess());
         }
     }
 
@@ -330,7 +363,7 @@ public class ChunkEventSystem {
     }
 
     public void notifyBiomeDelta(BlockPos pos, Holder<Biome> oldBiome, Holder<Biome> newBiome, Level level) {
-        notify(pos, machinePos -> {
+        notify(level, pos, machinePos -> {
             MBDMachine machine = machineData.get(machinePos);
             Integer radius = machineRadius.get(machinePos);
             if (machine == null || radius == null) return;

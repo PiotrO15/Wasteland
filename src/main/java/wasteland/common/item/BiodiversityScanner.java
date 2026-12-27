@@ -16,7 +16,7 @@ public class BiodiversityScanner extends Item {
     @Override
     public @NotNull InteractionResult useOn(UseOnContext context) {
         if (!context.getLevel().isClientSide()) {
-            ChunkEventSystem.getInstance().notify(context.getClickedPos(), blockPos -> {
+            ChunkEventSystem.getInstance().notify(context.getLevel(), context.getClickedPos(), blockPos -> {
                 Player player = context.getPlayer();
                 if (player != null)
                     context.getPlayer().sendSystemMessage(Component.literal("Found connected ecostabilizer at: " + blockPos));
