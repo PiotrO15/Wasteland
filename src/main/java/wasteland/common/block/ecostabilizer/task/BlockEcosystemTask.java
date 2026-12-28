@@ -8,6 +8,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -65,15 +66,11 @@ public record BlockEcosystemTask(int goal, TagKey<Block> blockGroup, boolean opt
     }
 
     @Override
-    public String[] getTooltip() {
+    public List<Component> getTooltip() {
         if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
-            return new String[]{
-                    "Ensure enough of these blocks to restore the natural balance"
-            };
+            return List.of(Component.translatable("gui.ecostabilizer.task.block.percentage"));
         } else {
-            return new String[]{
-                    "Ensure at least " + getGoal() + " blocks of these types in the area"
-            };
+            return List.of(Component.translatable("gui.ecostabilizer.task.block.exact", getGoal()));
         }
     }
 

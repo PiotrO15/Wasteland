@@ -7,6 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
@@ -69,15 +70,11 @@ public record AnimalEcosystemTask(int goal, TagKey<EntityType<?>> animalGroup, b
     }
 
     @Override
-    public String[] getTooltip() {
+    public List<Component> getTooltip() {
         if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
-            return new String[]{
-                    "Sustain a healthy population of these animals"
-            };
+            return List.of(Component.translatable("gui.ecostabilizer.task.animal.percentage"));
         } else {
-            return new String[]{
-                    "Sustain a population of at least " + getGoal() + " of these animals"
-            };
+            return List.of(Component.translatable("gui.ecostabilizer.task.animal.exact", getGoal()));
         }
     }
 }

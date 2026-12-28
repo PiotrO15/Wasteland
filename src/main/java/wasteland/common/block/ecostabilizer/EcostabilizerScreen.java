@@ -41,7 +41,7 @@ public class EcostabilizerScreen {
     private static final String[][] progressTooltips = {
             {
                 "gui.ecostabilizer.rewards.radius.1",
-                "gui.ecostabilizer.rewards.automation"
+                "gui.ecostabilizer.rewards.animals.ecosystem.critters"
             },
             {
                 "gui.ecostabilizer.rewards.radius.2",
@@ -70,6 +70,7 @@ public class EcostabilizerScreen {
         }
 
         int radius = EcostabilizerEvents.getRadius(machine);
+        boolean isImproved = machine.getDefinition().id().equals(improvedMachineId);
 
         RegistryAccess registryAccess;
         if (event.getPlayer().level().isClientSide) {
@@ -79,11 +80,12 @@ public class EcostabilizerScreen {
             registryAccess = event.getPlayer().level().registryAccess();
         }
 
+        setupInformationTab(event, radius, transformationStage);
+        setupAutomationTab(event, isImproved);
+
         if (ecosystemType == null) {
             event.getRoot().addWidget(new ImageWidget(-20, 37, 16, 16, () -> IGuiTexture.MISSING_TEXTURE));
-
-            event.getRoot().getFirstWidgetById("ecosystem_tab").appendHoverTooltips("Could not find a matching ecosystem!", "", "This can happen in river biomes or outside overworld.", "Move the machine to a different place.");
-
+            setupMissingEcosystemTab(event);
             return;
         }
 
@@ -151,9 +153,77 @@ public class EcostabilizerScreen {
         }
 
         event.getRoot().addWidget(new ImageWidget(-20, 37, 16, 16, () -> new ResourceTexture("wasteland:textures/gui/" + ecosystemType.getFriendlyName() + "_ecosystem.png")));
-        event.getRoot().getFirstWidgetById("ecosystem_tab").appendHoverTooltips("Found Ecosystem: " + ecosystemType.getFriendlyName(), "", "Ecosystem is based on the nearby biomes.", "It cannot be changed.");
+        setupEcosystemTab(event, ecosystemType);
+    }
 
-        event.getRoot().getFirstWidgetById("information_tab").appendHoverTooltips("Ecostabilizer Radius: " + radius);
+    private static Component bullet(String key, Object... args) {
+        return Component.literal("⏵ ").withStyle(ChatFormatting.GOLD)
+                .append(Component.translatable(key, args).withStyle(ChatFormatting.WHITE));
+    }
+
+    private static void setupInformationTab(MachineUIEvent event, int radius, int transformationStage) {
+        Widget infoTab = event.getRoot().getFirstWidgetById("information_tab");
+        if (infoTab == null) return;
+
+        Component stageValue = transformationStage >= 5
+                ? Component.translatable("gui.ecostabilizer.info.stage.complete").withStyle(ChatFormatting.GREEN)
+                : Component.literal(transformationStage + "/4").withStyle(ChatFormatting.GREEN);
+
+        infoTab.appendHoverTooltips(
+                Component.translatable("gui.ecostabilizer.info.title").withStyle(ChatFormatting.YELLOW),
+                Component.translatable("gui.ecostabilizer.info.stage", stageValue),
+                Component.translatable("gui.ecostabilizer.info.radius", Component.literal(String.valueOf(radius)).withStyle(ChatFormatting.GREEN)),
+                Component.empty(),
+                bullet("gui.ecostabilizer.info.desc.1"),
+                bullet("gui.ecostabilizer.info.desc.2"),
+                bullet("gui.ecostabilizer.info.desc.3"),
+                bullet("gui.ecostabilizer.info.desc.4")
+        );
+    }
+
+    private static void setupEcosystemTab(MachineUIEvent event, Ecosystem ecosystemType) {
+        Widget ecosystemTab = event.getRoot().getFirstWidgetById("ecosystem_tab");
+        if (ecosystemTab == null) return;
+
+        ecosystemTab.appendHoverTooltips(
+                Component.translatable("gui.ecostabilizer.ecosystem.title",
+                        Component.translatable("ecosystem." + ecosystemType.getFriendlyName()).withStyle(ecosystemType.getColor(), ChatFormatting.BOLD))
+                        .withStyle(ChatFormatting.YELLOW),
+                bullet("gui.ecostabilizer.ecosystem.desc.1"),
+                bullet("gui.ecostabilizer.ecosystem.desc.2"),
+                bullet("gui.ecostabilizer.ecosystem.desc.3")
+        );
+    }
+
+    private static void setupMissingEcosystemTab(MachineUIEvent event) {
+        Widget ecosystemTab = event.getRoot().getFirstWidgetById("ecosystem_tab");
+        if (ecosystemTab == null) return;
+
+        ecosystemTab.appendHoverTooltips(
+                Component.translatable("gui.ecostabilizer.ecosystem.missing.title").withStyle(ChatFormatting.RED),
+                bullet("gui.ecostabilizer.ecosystem.missing.desc.1"),
+                bullet("gui.ecostabilizer.ecosystem.missing.desc.2"),
+                bullet("gui.ecostabilizer.ecosystem.missing.desc.3")
+        );
+    }
+
+    private static void setupAutomationTab(MachineUIEvent event, boolean isImproved) {
+        Widget automationTab = event.getRoot().getFirstWidgetById("automation_tab");
+        if (automationTab == null) return;
+
+        Component statusValue = Component.translatable(isImproved
+                        ? "gui.ecostabilizer.automation.status.active"
+                        : "gui.ecostabilizer.automation.status.locked")
+                .withStyle(isImproved ? ChatFormatting.GREEN : ChatFormatting.RED);
+
+        automationTab.appendHoverTooltips(
+                Component.translatable("gui.ecostabilizer.automation.title").withStyle(ChatFormatting.YELLOW),
+                Component.translatable("gui.ecostabilizer.automation.status", statusValue),
+                Component.empty(),
+                bullet("gui.ecostabilizer.automation.desc.1"),
+                bullet("gui.ecostabilizer.automation.desc.2"),
+                bullet("gui.ecostabilizer.automation.desc.3")
+        );
     }
 
     private static WidgetGroup createTaskCard(int y, BlockPos pos, EcosystemTask task, RegistryAccess registryAccess, boolean clientSide) {

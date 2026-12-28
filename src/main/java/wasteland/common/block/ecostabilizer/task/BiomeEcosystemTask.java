@@ -7,12 +7,14 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import wasteland.common.block.ecostabilizer.AnimalSpawner;
 import wasteland.common.chunk.ChunkEventSystem;
 import wasteland.config.CommonConfig;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public record BiomeEcosystemTask(int goal, BiomeType biomeType, boolean optional, List<AnimalSpawner> animalSpawners) implements EcosystemTask {
@@ -64,11 +66,12 @@ public record BiomeEcosystemTask(int goal, BiomeType biomeType, boolean optional
     }
 
     @Override
-    public String[] getTooltip() {
+    public List<Component> getTooltip() {
+        Component stageName = Component.translatable("gui.ecostabilizer.biome_type." + biomeType.name().toLowerCase(Locale.ROOT));
         if (CommonConfig.INSTANCE.taskProgressPercentage.get()) {
-            return new String[] {"Use essence to restore a sizeable area to " + biomeType.name().toLowerCase() + " stage"};
+            return List.of(Component.translatable("gui.ecostabilizer.task.biome.percentage", stageName));
         } else {
-            return new String[] {"Use essence to restore an area of at least " + getGoal() + " blocks² to " + biomeType.name().toLowerCase() + " stage"};
+            return List.of(Component.translatable("gui.ecostabilizer.task.biome.exact", getGoal(), stageName));
         }
     }
 
